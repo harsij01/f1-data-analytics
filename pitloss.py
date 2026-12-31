@@ -36,3 +36,45 @@ def get_table(endpoint, retries=3, **params):
         raise RuntimeError(f"{endpoint}: HTTP {r.status_code} -> {r.text[:200]}")
     
     raise RuntimeError(f"{endpoint}: still rate-limited after {retries} tries")
+
+def pit_loss_for_session(session_key):
+    laps = get_table("laps", session_key=session_key)
+    time.sleep(0.5)
+    pits = get_table("pit", session_key=session_key)
+    laps = laps.dropna(subset=["lap_duration"])
+
+    rows = []
+    for _, stop in pits.iterrows():
+        drv = stop["driver_number"]
+        in_lap = stop["lap_number"]
+        out_lap = in_lap + 1
+
+        d = laps[laps["driver_number"] == drv].set_index("lap_number")["lap_duration"]
+        if in_lap not in d.index or out_lap not in d.index:
+            continue
+
+        before = d.reindex(range(in_lap - 3, in_lap))
+        after = d.reindex(range(out_lap + 1, out_lap + 4))
+        normal = pd.concat([before, after]).dropna()
+
+        if len(normal) < 3:
+            continue
+
+        base = normal.median()
+        rows.append({
+            "session_key": session_key,
+            "driver": drv,
+            "in_lap": in_lap,
+            "pit_duration": stop.get("pit_duration"),
+            "loss": d[in_lap] + d[out_lap] - 2 * base
+        })
+
+    result = pd.DataFrame(rows)
+    if result.empty:
+        return result
+
+    result = result.sort_values(["driver", "in_lap"]).reset_index(drop=True)
+    gap = result.groupby("driver")["in_lap"].diff()
+    result["near_other_stop"] = (gap <= 2) | (gap.shift(-1) <= 2)
+    result["extra"] = result["loss"] - result["pit_duration"]
+    return result
