@@ -38,6 +38,27 @@ def get_table(endpoint, retries=3, **params):
     raise RuntimeError(f"{endpoint}: still rate-limited after {retries} tries")
 
 def pit_loss_for_session(session_key):
+    """Calculate the time lost at each pit stop in one race.
+    
+    For every stop, the loss is the in-lap time plus the out-lap time, minus twice a "normal" lap time. The normal lap time is the median of up to three laps before
+    the in-lap and three laps after the out-lap, which keeps the baseline away from the slow laps around the stop.
+
+    Args:
+        session_key (int): OpenF1 session key for the race.
+
+    Returns:
+        pandas.DataFrame: One row per usuable pit stop, sorted by driver and in-lap, with these columns:
+        - session_key: the race the stop belongs to.
+        - driver: driver number
+        - in_lap: lap on which the car entered the pit lane.
+        - pit_duration: time spent in the pit lane, as reported by OpenF1.
+        - loss: calculated time lost compared with normal laps (seconds).
+        - near_other_stop: True if the same driver has another stop within 2 laps. These stops are flagged, not removed.
+        - extra: loss minus pit_duration, i.e. time lost outside the pit lane (traffic, slow out-lap, noisy baseline).
+
+        Returns an empty DataFrame if no stop could be used. 
+    """
+
     laps = get_table("laps", session_key=session_key)
     time.sleep(0.5)
     pits = get_table("pit", session_key=session_key)
