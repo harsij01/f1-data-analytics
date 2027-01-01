@@ -99,3 +99,12 @@ def pit_loss_for_session(session_key):
     result["near_other_stop"] = (gap <= 2) | (gap.shift(-1) <= 2)
     result["extra"] = result["loss"] - result["pit_duration"]
     return result
+
+def summarise(df):
+    clean = df[-df["near_other_stop"]]
+    return pd.Series({
+        "n_stops": len(clean),
+        "median_loss": clean["loss"].median(),
+        "q25": clean["loss"].quantile(0.25),
+        "q75": clean["loss"].quantile(0.75)
+    })
