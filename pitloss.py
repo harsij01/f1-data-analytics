@@ -57,6 +57,12 @@ def pit_loss_for_session(session_key):
         - extra: loss minus pit_duration, i.e. time lost outside the pit lane (traffic, slow out-lap, noisy baseline).
 
         Returns an empty DataFrame if no stop could be used. 
+
+    Notes:
+        - A stop is skipped if the drive has no recorded time for the in-lap or the out-lap, or if fewer than 3 normal laps are available around it.
+        - The baseline does not exclude saftey car, virtual safety car or yellow-flap laps, so stops under those conditions can give misleading losses.
+        - The out-lap is assumed  to be in_lap + 1.
+        - Makes two API calls (laps and pit), so it is subject to the rate limit handled in get_table.
     """
 
     laps = get_table("laps", session_key=session_key)
@@ -116,6 +122,11 @@ def summarise(df):
         - median_loss: median time lost per stop (seconds).
         - q25: 25th percentile of the loss.
         - q75: 75th percentile of the loss. The range q25 to q75 holds the middle half of the stops.
+
+    Notes:
+        - The median and quartiles are used instead of the mean and standard deviation because a few slow stops would otherwise pull the mean upwards.
+        - If every stop is flagged, n_stops is 0 and the other values are NaN.
+        - With a small n_stops the quartiles are noisy, so check n_stops before comparing races.
     """
     clean = df[-df["near_other_stop"]]
     return pd.Series({
