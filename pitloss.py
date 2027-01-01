@@ -101,6 +101,22 @@ def pit_loss_for_session(session_key):
     return result
 
 def summarise(df):
+    """Summarise pit stop loss for one race, ignoring flagged stops.
+    
+    Stops where the same driver pitted again within 2 laps (near_other_stop is True) are left out, because their losses overlap ans are unreliable. Slow stops and 
+    traffic cases are kept.
+
+    Args:
+        df (pandas.DataFrame): Output of pit_loss_for_session. It must contain the columns "loss" and "near_other_stop".
+
+    Returns:
+        pandas.Series: Four values, indexed by name:
+
+        - n_stops: number of stops used after removing flagged ones.
+        - median_loss: median time lost per stop (seconds).
+        - q25: 25th percentile of the loss.
+        - q75: 75th percentile of the loss. The range q25 to q75 holds the middle half of the stops.
+    """
     clean = df[-df["near_other_stop"]]
     return pd.Series({
         "n_stops": len(clean),
